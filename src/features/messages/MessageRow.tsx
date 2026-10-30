@@ -128,6 +128,12 @@ import {
   MessageReadStateItem,
 } from "./MessageManagement";
 import { MessageActionBar } from "./MessageActionBar";
+import {
+  CollapsedMessageLine,
+  MessageCollapseButton,
+  MessageCollapseItem,
+} from "./MessageCollapse";
+import { setMessageCollapsed, useMessageCollapsed } from "./collapsed-messages";
 import { useForwardMessage } from "./ForwardMessage";
 import { useReplyHold } from "./reply-hold";
 import {
@@ -145,6 +151,7 @@ import {
   MenuSubmenuTrigger,
 } from "../../shared/design-system/ui/Menu";
 import { useReportMessage } from "./ReportMessageDialog";
+import { useToastNotification } from "../../shared/design-system/ui/Toast";
 import { messageCopyLink, messageCopyText } from "./message-copy";
 import { avatarMedia, identityPicture } from "../../shared/avatar-source";
 import { useSavedThreadDraft, useThreadDraft } from "./draft-places";
@@ -203,6 +210,9 @@ export type MessageRowProps = {
   /** False: existing threads open, but the row offers none to start or reply in. */
   startsThreads?: boolean;
   threadOpen?: boolean | undefined;
+  /** Offered by hosts whose readers can collapse agent messages. Called just
+   * before a toggle, so the host can keep the row in place. */
+  onCollapseToggle?: ((messageId: string) => void) | undefined;
   quickControls?: ReactNode;
   /** Replaces the message management items: pin, edit, delete and follow. */
   overflowItems?: ReactNode;
@@ -341,6 +351,7 @@ function MessageRowContent({
   onReply,
   startsThreads = true,
   threadOpen,
+  onCollapseToggle,
   quickControls,
   overflowItems,
   participantProfiles,
@@ -619,6 +630,29 @@ function MessageRowContent({
       ? `${resolveName(owner.id, owner.profile.name)}’s agent`
       : undefined;
   const presenceId = useId();
+  // Only agent messages fold; a stored choice for anything else is ignored.
+  const canCollapse =
+    !!onCollapseToggle &&
+    !!scope &&
+    agentAuthor &&
+    !renderMessage &&
+    !row.membership &&
+    !row.huddle;
+  const collapsed =
+    useMessageCollapsed(canCollapse ? scope : undefined, row.id) && canCollapse;
+  const notify = useToastNotification();
+  const toggleCollapsed = () => {
+    if (!scope || !onCollapseToggle) return;
+    onCollapseToggle(row.id);
+    try {
+      setMessageCollapsed(scope, row.id, !collapsed);
+    } catch {
+      notify(
+        `Couldn't save. The message stays ${collapsed ? "collapsed" : "expanded"}.`,
+        "error",
+      );
+    }
+  };
   const shown = shownRow ?? row;
   const timeReply =
     shown.diff || bodyContent != null
@@ -1233,12 +1267,24 @@ function MessageRowContent({
                 }
               />
             ) : undefined)}
+          {canCollapse && (
+            <MessageCollapseButton
+              collapsed={collapsed}
+              onToggle={toggleCollapsed}
+            />
+          )}
         </>
       }
       menuItems={{
         primary: (
           <>
             {session && <MessageReadStateItem row={row} session={session} />}
+            {canCollapse && (
+              <MessageCollapseItem
+                collapsed={collapsed}
+                onToggle={toggleCollapsed}
+              />
+            )}
             {actionItems("primary", !!target)}
           </>
         ),
@@ -1705,7 +1751,7 @@ function MessageRowContent({
                   <PinnedLineMark session={session} row={row} continuation />
                 )}
             </div>
-            {row.sentFromThread && (
+            {row.sentFromThread && !collapsed && (
               <div className={styles.sentFromThread}>
                 Sent from{" "}
                 <MessageLink
@@ -1730,7 +1776,14 @@ function MessageRowContent({
               }
               attachments={attachmentGroups.length > 0}
             >
-              {bodyShown && (
+              {collapsed && (
+                <CollapsedMessageLine
+                  row={row}
+                  author={name}
+                  onExpand={toggleCollapsed}
+                />
+              )}
+              {bodyShown && !collapsed && (
                 <div
                   className={
                     shownRow || row.huddle ? undefined : styles.messageBubble
@@ -1785,7 +1838,7 @@ function MessageRowContent({
                   {reactionsInBubble && !withoutReactions && reactionContent}
                 </div>
               )}
-              {previewed.length > 0 && (
+              {previewed.length > 0 && !collapsed && (
                 <LinkDismissalScope row={shown} session={session}>
                   <LinkPreviews
                     links={previewed}
@@ -1796,13 +1849,16 @@ function MessageRowContent({
                   />
                 </LinkDismissalScope>
               )}
-              {attachmentContent()}
+              {!collapsed && attachmentContent()}
               {!editedInBody && !editedInBubble && shown.edited && (
                 <EditedMarker />
               )}
             </MessageTimestampHint>
           </div>
-          {!reactionsInBubble && !withoutReactions && reactionContent}
+          {!collapsed &&
+            !reactionsInBubble &&
+            !withoutReactions &&
+            reactionContent}
           <DeliveryNotice row={row} retry={retry} />
           {session && scope && (
             <AgentDeclineNotes
