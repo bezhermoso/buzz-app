@@ -1,8 +1,5 @@
-import {
-  ArrowsInIcon,
-  ArrowsOutIcon,
-  CaretDownIcon,
-} from "../../shared/design-system/icons";
+import { CaretDownIcon, CaretUpIcon } from "../../shared/design-system/icons";
+import { Button } from "../../shared/design-system/ui/Button";
 import { IconButton } from "../../shared/design-system/ui/IconButton";
 import { MenuIcon, MenuItem } from "../../shared/design-system/ui/Menu";
 import type { ChannelMessage } from "../relay/contracts";
@@ -11,6 +8,13 @@ import styles from "./Messages.module.css";
 
 const label = (collapsed: boolean) =>
   collapsed ? "Expand message" : "Collapse message";
+// The system's disclosure chevrons, on every control that toggles a message.
+const icon = (collapsed: boolean) =>
+  collapsed ? (
+    <CaretDownIcon aria-hidden="true" />
+  ) : (
+    <CaretUpIcon aria-hidden="true" />
+  );
 
 /** The toolbar's quick toggle. */
 export function MessageCollapseButton({
@@ -26,7 +30,7 @@ export function MessageCollapseButton({
       hint="familiar"
       title={label(collapsed)}
       size="sm"
-      icon={collapsed ? <ArrowsOutIcon /> : <ArrowsInIcon />}
+      icon={icon(collapsed)}
       onClick={onToggle}
     />
   );
@@ -43,7 +47,7 @@ export function MessageCollapseItem({
 }) {
   return (
     <MenuItem onClick={onToggle}>
-      <MenuIcon>{collapsed ? <ArrowsOutIcon /> : <ArrowsInIcon />}</MenuIcon>
+      <MenuIcon>{icon(collapsed)}</MenuIcon>
       {label(collapsed)}
     </MenuItem>
   );
@@ -66,21 +70,24 @@ export function CollapsedMessageLine({
       : plainText(row.content)) ||
     (row.attachments.length ? "Attachments" : "Message");
   return (
-    <button
-      type="button"
-      className={styles.collapsedLine}
-      data-message-action-anchor
-      data-collapsed-message
-      aria-expanded={false}
-      aria-label={`${author}, collapsed message: ${text}. Expand message`}
-      onClick={(event) =>
-        onExpand(document.activeElement === event.currentTarget)
-      }
-    >
-      <span className={styles.collapsedText} aria-hidden="true">
-        {text}
-      </span>
-      <CaretDownIcon className={styles.collapsedChevron} aria-hidden="true" />
-    </button>
+    <div className={styles.collapsedLine}>
+      <Button
+        variant="subtle-muted"
+        size="message"
+        shape="control"
+        data-message-action-anchor
+        data-collapsed-message
+        aria-expanded={false}
+        aria-label={`${author}, collapsed message: ${text}. Expand message`}
+        onClick={(event) =>
+          onExpand(document.activeElement === event.currentTarget)
+        }
+      >
+        <span className={styles.collapsedText} aria-hidden="true">
+          {text}
+        </span>
+        {icon(true)}
+      </Button>
+    </div>
   );
 }
